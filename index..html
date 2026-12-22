@@ -1,0 +1,207 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Inventário Externo</title>
+<script src="https://cdn.sheetjs.com/xlsx-0.20.2/package/dist/xlsx.full.min.js"></script>
+<style>
+:root{--bg:#0b1020;--c:#141b2d;--b:#26304a;--t:#e8ecf6;--t2:#97a3bf;--blue:#2563eb;--g:#22c55e;--a:#f59e0b;--r:#ef4444}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--t);font-family:system-ui,Segoe UI,Arial,sans-serif;font-size:15px}
+.w{max-width:760px;margin:0 auto;padding:12px}
+h1{font-size:20px;margin:0}
+.top{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:12px;flex-wrap:wrap}
+.top small{color:var(--t2);display:block;font-size:12px}
+.card{background:var(--c);border:1px solid var(--b);border-radius:12px;padding:14px;margin-bottom:12px}
+.card h2{font-size:13px;letter-spacing:1px;text-transform:uppercase;color:var(--t2);margin:0 0 10px}
+button{font:inherit;font-weight:700;border:0;border-radius:8px;padding:10px 14px;background:var(--blue);color:#fff;cursor:pointer}
+button.s{background:#334155}button.a{background:#d97706}button.big{width:100%;padding:16px;font-size:17px;background:#16a34a}
+input{font:inherit;background:var(--bg);color:var(--t);border:1px solid var(--b);border-radius:8px;padding:10px;width:100%}
+#scan{font-size:22px;padding:16px 12px}
+.row{display:flex;gap:8px;align-items:center}
+.chips{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:12px}
+.chip{background:var(--c);border:2px solid var(--b);color:var(--t);padding:8px 12px;border-radius:10px;font-size:13px;text-align:left}
+.chip.on{border-color:var(--blue);background:#1e3a8a}.chip small{display:block;color:var(--t2);font-weight:600}
+.fb{display:none;margin-top:10px;padding:14px;border-radius:10px;border:2px solid;font-weight:700}
+.fb.show{display:block}.fb .d{font-size:17px}.fb .n{font-size:28px;margin-top:4px}
+.ok{background:#052e16;border-color:var(--g);color:#86efac}.warn{background:#3b2a05;border-color:var(--a);color:#fcd34d}.err{background:#3b0a0a;border-color:var(--r);color:#fca5a5}
+.st{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-bottom:12px}
+.st div{background:var(--c);border:1px solid var(--b);border-radius:10px;padding:8px 4px;text-align:center;font-size:11px;color:var(--t2)}
+.st b{display:block;font-size:20px;color:var(--t)}
+table{width:100%;border-collapse:collapse;font-size:13px}
+th,td{padding:7px 6px;border-bottom:1px solid var(--b);text-align:left}
+th{color:var(--t2);font-size:11px;text-transform:uppercase}td.n,th.n{text-align:right}
+tr.z td{color:var(--t2)}tr.c td.q{color:#86efac;font-weight:800}
+.mod{display:none;position:fixed;inset:0;background:rgba(0,0,0,.7);overflow:auto;z-index:9;padding:10px}
+.mod.show{display:block}
+.rb{background:#fff;color:#111;max-width:900px;margin:0 auto;border-radius:10px;padding:18px}
+.rb h2{color:#111;margin:18px 0 6px;font-size:15px;text-transform:none;letter-spacing:0}
+.rb th,.rb td{border-bottom:1px solid #ddd;color:#111}.rb th{background:#f1f5f9}
+.neg{color:#b91c1c;font-weight:700}.pos{color:#b45309;font-weight:700}
+.rb .bar{display:flex;gap:8px;flex-wrap:wrap;margin-top:14px}
+@media print{body>*:not(#rel){display:none!important}#rel{position:static;background:#fff;padding:0}.bar{display:none!important}}
+</style>
+</head>
+<body>
+<div class="w" id="app">
+  <div class="top">
+    <div><h1>📦 Inventário</h1><small id="meta">Importe o arquivo da divergência para começar</small></div>
+    <button class="s" id="bNovo" onclick="novo()" style="display:none">Novo inventário</button>
+  </div>
+
+  <div class="card" id="imp">
+    <h2>1️⃣ Importar arquivo do inventário</h2>
+    <input type="file" id="arq" accept=".xls,.xlsx" onchange="importar(this.files[0])">
+    <div id="impMsg" style="margin-top:8px;color:var(--t2);font-size:13px"></div>
+  </div>
+
+  <div id="main" style="display:none">
+    <div class="chips" id="chips"></div>
+    <div class="card">
+      <h2>2️⃣ Escanear produtos <span id="secNome" style="color:var(--blue)"></span></h2>
+      <div class="row">
+        <input id="scan" placeholder="Aponte o scanner..." autocomplete="off">
+        <input id="qtd" type="number" value="1" min="1" style="width:84px;font-size:18px" title="Quantidade por leitura">
+      </div>
+      <div class="row" style="margin-top:8px">
+        <button onclick="ler()" style="flex:1">Confirmar</button>
+        <button class="s" onclick="desfazer()">↩ Desfazer última</button>
+      </div>
+      <div class="fb" id="fb"></div>
+    </div>
+    <div class="st"><div><b id="sT">0</b>itens</div><div><b id="sC">0</b>contados</div><div><b id="sP">0%</b>progresso</div><div><b id="sF">0</b>fora do arquivo</div></div>
+    <div class="card">
+      <div class="row" style="margin-bottom:8px">
+        <button class="s" id="fAll" onclick="filtro('')" style="flex:1">Todos</button>
+        <button class="s" id="fFal" onclick="filtro('falta')" style="flex:1">Faltam contar</button>
+      </div>
+      <table><thead><tr><th>Item</th><th>Descrição</th><th class="n">Contado</th></tr></thead><tbody id="lista"></tbody></table>
+      <div style="color:var(--t2);font-size:12px;margin-top:6px">Toque em um item para corrigir a quantidade contada.</div>
+    </div>
+    <button class="big" onclick="relatorio()">📊 Gerar relatório de faltas e sobras</button>
+  </div>
+</div>
+
+<div class="mod" id="rel"><div class="rb"><div id="relCorpo"></div>
+  <div class="bar"><button onclick="excel()">📥 Baixar Excel</button><button class="a" onclick="window.print()">🖨 Imprimir / PDF</button><button class="s" onclick="$('rel').classList.remove('show')">Fechar</button></div>
+</div></div>
+
+<script>
+const $=id=>document.getElementById(id);
+const norm=v=>String(v==null?'':v).replace(/\D/g,'').replace(/^0+/,'');
+const num=v=>{if(typeof v==='number')return v;v=String(v||'').trim();return v?(parseFloat(v.replace(/\./g,'').replace(',','.'))||0):0};
+const brl=v=>v.toLocaleString('pt-BR',{style:'currency',currency:'BRL'});
+const key=s=>String(s).toLowerCase().normalize('NFD').replace(/[^a-z]/g,'');
+let D=null,mapa={},flt='';
+
+try{D=JSON.parse(localStorage.getItem('invExt')||'null')}catch(e){}
+function save(){try{localStorage.setItem('invExt',JSON.stringify(D))}catch(e){alert('⚠️ Não foi possível salvar neste navegador.')}}
+function idx(){mapa={};D.itens.forEach(i=>{if(!mapa[i.ean])mapa[i.ean]=i})}
+
+async function importar(f){
+  if(!f)return;
+  try{
+    const wb=XLSX.read(await f.arrayBuffer(),{type:'array'});
+    const R=XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]],{header:1,defval:'',raw:true});
+    let h=R.findIndex(r=>r.some(c=>key(c)==='item')&&r.some(c=>key(c)==='ean'));
+    if(h<0)throw new Error('cabeçalho');
+    const C={};R[h].forEach((c,i)=>{if(c!=='')C[key(c)]=i});
+    const meta={filial:'',data:'',numero:'',arquivo:f.name};
+    const mr=R.map(r=>String(r[0]||'')).find(s=>/Filial:/i.test(s));
+    if(mr){const m=mr.match(/Filial:\s*(.*?)\s{2,}Data Inventario:\s*(\S+)\s+Numero:\s*(\S+)/i);if(m){meta.filial=m[1];meta.data=m[2];meta.numero=m[3]}}
+    const itens=[];
+    for(let i=h+1;i<R.length;i++){
+      const r=R[i],cod=String(r[C.item]||'').trim(),ean=norm(r[C.ean]);
+      if(!/^\d+(-\d)?$/.test(cod)||ean.length<8||typeof r[C.qtdsist]!=='number')continue;
+      const dv=num(r[C.diverg]),cd=num(r[C.custodiv]);
+      itens.push({sec:String(r[C.se]),gr:r[C.gr],sg:r[C.sg],cod,desc:String(r[C.descricao]).trim(),ean,sist:r[C.qtdsist],custo:dv?Math.abs(cd/dv):0,cont:0});
+    }
+    if(!itens.length)throw new Error('itens');
+    const nomes={};let p=R.findIndex(r=>r.some(c=>/PENDENCIA/i.test(String(c))));
+    if(p>=0)for(let i=p+1;i<R.length;i++){const ne=R[i].filter(x=>x!==''&&x!=null);if(typeof ne[0]==='number'&&typeof ne[1]==='string')nomes[String(ne[0])]=ne[1]}
+    D={meta,nomes,itens,fora:{},hist:[],sec:''};
+    save();idx();draw();
+  }catch(e){console.error(e);$('impMsg').textContent='❌ Não consegui ler esse arquivo. Confira se é o relatório de divergência do inventário.'}
+}
+
+function fb(t,d,n){const e=$('fb');e.className='fb show '+t;e.innerHTML='<div class="d">'+d+'</div>'+(n?'<div class="n">'+n+'</div>':'')}
+function ler(){const v=$('scan').value,q=num($('qtd').value)||1;$('scan').value='';$('qtd').value=1;proc(v,q);$('scan').focus()}
+function proc(v,q){
+  const e=norm(v);if(e.length<4){fb('err','Código inválido');return}
+  const it=mapa[e];
+  if(it){
+    it.cont+=q;D.hist.push(['i',D.itens.indexOf(it),q]);
+    const outra=D.sec&&it.sec!==D.sec;
+    fb(outra?'warn':'ok',(outra?'⚠ Item de outra seção ('+it.sec+' '+(D.nomes[it.sec]||'')+')<br>':'✓ ')+it.desc,'Contado: '+it.cont);
+  }else{
+    const k=(D.sec||'-')+'|'+e,f=D.fora[k]||(D.fora[k]={sec:D.sec||'-',ean:e,qtd:0});
+    f.qtd+=q;D.hist.push(['f',k,q]);
+    fb('err','✕ EAN '+e+' NÃO FAZ PARTE DO ARQUIVO','Fora: '+f.qtd);
+  }
+  save();draw();
+}
+function desfazer(){
+  const h=D.hist.pop();if(!h){fb('warn','Nada para desfazer');return}
+  if(h[0]==='i')D.itens[h[1]].cont-=h[2];else{D.fora[h[1]].qtd-=h[2];if(D.fora[h[1]].qtd<=0)delete D.fora[h[1]]}
+  fb('warn','↩ Última leitura desfeita');save();draw();
+}
+function editar(i){
+  const it=D.itens[i],v=prompt('Quantidade contada de:\n'+it.desc,it.cont);
+  if(v===null)return;it.cont=Math.max(0,num(v));save();draw();
+}
+function sec(s){D.sec=s;save();draw();$('scan').focus()}
+function filtro(f){flt=f;draw()}
+function secs(){const s=[];D.itens.forEach(i=>{if(s.indexOf(i.sec)<0)s.push(i.sec)});return s}
+
+function draw(){
+  if(!D)return;
+  $('imp').style.display='none';$('main').style.display='block';$('bNovo').style.display='';
+  $('meta').textContent='Inventário '+(D.meta.numero||'')+' · '+(D.meta.filial||'')+' · '+(D.meta.data||'');
+  let h='<button class="chip '+(D.sec===''?'on':'')+'" onclick="sec(\'\')">TODAS<small>'+D.itens.filter(i=>i.cont>0).length+'/'+D.itens.length+'</small></button>';
+  secs().forEach(s=>{const L=D.itens.filter(i=>i.sec===s);h+='<button class="chip '+(D.sec===s?'on':'')+'" onclick="sec(\''+s+'\')">'+s+' · '+(D.nomes[s]||'')+'<small>'+L.filter(i=>i.cont>0).length+'/'+L.length+' itens</small></button>'});
+  $('chips').innerHTML=h;
+  $('secNome').textContent=D.sec?'— '+D.sec+' '+(D.nomes[D.sec]||''):'— todas as seções';
+  const L=D.itens.filter(i=>(!D.sec||i.sec===D.sec)&&(flt!=='falta'||i.cont===0));
+  $('lista').innerHTML=L.map(i=>'<tr class="'+(i.cont>0?'c':'z')+'" onclick="editar('+D.itens.indexOf(i)+')"><td>'+i.cod+'</td><td>'+i.desc+'</td><td class="n q">'+i.cont+'</td></tr>').join('')||'<tr><td colspan="3">Nada para mostrar.</td></tr>';
+  const T=D.itens.length,C=D.itens.filter(i=>i.cont>0).length;
+  $('sT').textContent=T;$('sC').textContent=C;$('sP').textContent=Math.round(C/T*100)+'%';$('sF').textContent=Object.keys(D.fora).length;
+}
+function novo(){if(confirm('Apagar a contagem atual e começar um novo inventário?')){localStorage.removeItem('invExt');location.reload()}}
+
+function calc(){
+  const S={};secs().forEach(s=>S[s]={sec:s,nome:D.nomes[s]||'',itens:0,sist:0,cont:0,fU:0,sU:0,fR:0,sR:0});
+  const V=[];
+  D.itens.forEach(i=>{
+    const d=i.cont-i.sist,s=S[i.sec];s.itens++;s.sist+=i.sist;s.cont+=i.cont;
+    if(d<0){s.fU+=-d;s.fR+=-d*i.custo}else if(d>0){s.sU+=d;s.sR+=d*i.custo}
+    if(d!==0)V.push({sec:i.sec,cod:i.cod,desc:i.desc,ean:i.ean,sist:i.sist,cont:i.cont,d,sit:d<0?'FALTA':'SOBRA',val:d*i.custo});
+  });
+  return{S:Object.values(S),V,F:Object.values(D.fora),nao:D.itens.filter(i=>i.cont===0&&i.sist>0).length};
+}
+function relatorio(){
+  const{S,V,F,nao}=calc(),cl=d=>d<0?'neg':'pos';
+  let h='<h1 style="color:#111">Relatório de inventário</h1><div>Inventário '+D.meta.numero+' · '+D.meta.filial+' · '+D.meta.data+'</div>';
+  if(nao)h+='<p class="neg">⚠ '+nao+' item(ns) não foram lidos e entram como falta total.</p>';
+  h+='<h2>Resumo por seção</h2><table><tr><th>Seção</th><th class="n">Itens</th><th class="n">Sistema</th><th class="n">Contado</th><th class="n">Faltas (un)</th><th class="n">Sobras (un)</th><th class="n">Falta R$</th><th class="n">Sobra R$</th></tr>'
+   +S.map(s=>'<tr><td>'+s.sec+' '+s.nome+'</td><td class="n">'+s.itens+'</td><td class="n">'+s.sist+'</td><td class="n">'+s.cont+'</td><td class="n neg">'+s.fU+'</td><td class="n pos">'+s.sU+'</td><td class="n neg">'+brl(s.fR)+'</td><td class="n pos">'+brl(s.sR)+'</td></tr>').join('')+'</table>';
+  S.forEach(s=>{const L=V.filter(v=>v.sec===s.sec);if(!L.length)return;
+    h+='<h2>Seção '+s.sec+' '+s.nome+' — divergências</h2><table><tr><th>Item</th><th>Descrição</th><th>EAN</th><th class="n">Sist.</th><th class="n">Cont.</th><th class="n">Dif.</th><th>Situação</th><th class="n">Valor</th></tr>'
+    +L.map(v=>'<tr><td>'+v.cod+'</td><td>'+v.desc+'</td><td>'+v.ean+'</td><td class="n">'+v.sist+'</td><td class="n">'+v.cont+'</td><td class="n '+cl(v.d)+'">'+(v.d>0?'+':'')+v.d+'</td><td class="'+cl(v.d)+'">'+v.sit+'</td><td class="n">'+brl(v.val)+'</td></tr>').join('')+'</table>'});
+  h+='<h2>EAN fora do arquivo</h2>'+(F.length?'<table><tr><th>Seção em que foi lido</th><th>EAN</th><th class="n">Qtd</th></tr>'+F.map(f=>'<tr><td>'+f.sec+' '+(D.nomes[f.sec]||'')+'</td><td>'+f.ean+'</td><td class="n">'+f.qtd+'</td></tr>').join('')+'</table>':'<div>Nenhum.</div>');
+  $('relCorpo').innerHTML=h;$('rel').classList.add('show');
+}
+function excel(){
+  const{S,V,F}=calc(),wb=XLSX.utils.book_new(),add=(n,a)=>XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet(a),n);
+  add('Resumo por seção',[['Seção','Nome','Itens','Qtd Sistema','Qtd Contada','Faltas (un)','Sobras (un)','Falta R$','Sobra R$']].concat(S.map(s=>[s.sec,s.nome,s.itens,s.sist,s.cont,s.fU,s.sU,+s.fR.toFixed(2),+s.sR.toFixed(2)])));
+  add('Divergências',[['Seção','Item','Descrição','EAN','Qtd Sistema','Qtd Contada','Diferença','Situação','Valor R$']].concat(V.map(v=>[v.sec,v.cod,v.desc,v.ean,v.sist,v.cont,v.d,v.sit,+v.val.toFixed(2)])));
+  add('Fora do arquivo',[['Seção em que foi lido','EAN','Qtd']].concat(F.map(f=>[f.sec,f.ean,f.qtd])));
+  add('Todos os itens',[['Seção','Item','Descrição','EAN','Qtd Sistema','Qtd Contada','Diferença']].concat(D.itens.map(i=>[i.sec,i.cod,i.desc,i.ean,i.sist,i.cont,i.cont-i.sist])));
+  XLSX.writeFile(wb,'inventario_'+(D.meta.numero||'contagem')+'.xlsx');
+}
+
+$('scan').addEventListener('keypress',e=>{if(e.key==='Enter')ler()});
+if(D){idx();draw()}
+</script>
+</body>
+</html>
